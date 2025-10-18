@@ -153,7 +153,6 @@ services:
       - "9229:9229"
     volumes:
       - ./orcatech-frontend:/app
-      - /app/node_modules
     environment:
       - NODE_ENV=development
       - CHOKIDAR_USEPOLLING=true
