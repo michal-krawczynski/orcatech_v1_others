@@ -1,0 +1,174 @@
+services:
+  # -------------------- KEYCLOAK DB --------------------
+  keycloak_db:
+    image: postgres:15
+    container_name: keycloak_db
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - keycloak_data:/var/lib/postgresql/data
+    networks: [ shared-network ]
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d keycloak" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # -------------------- KEYCLOAK --------------------
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.0
+    command:
+      - start-dev
+      - --hostname-strict=false
+      - --http-relative-path=/auth
+    environment:
+      KC_DB: postgres
+      KC_DB_URL_HOST: keycloak_db
+      KC_DB_URL_DATABASE: keycloak
+      KC_DB_URL_PORT: "5432"
+      KC_DB_USERNAME: postgres
+      KC_DB_PASSWORD: postgres
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin123
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "8081:8080"
+    depends_on:
+      keycloak_db:
+        condition: service_healthy
+    networks: [ shared-network ]
+    healthcheck:
+      test: [ "CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+
+
+
+
+  # -------------------- REDIS + CELERY --------------------
+  redis:
+    image: redis:7
+    container_name: redis
+    ports:
+      - "6379:6379"
+    networks: [shared-network]
+
+  celery:
+    build:
+      context: .
+      dockerfile: ./celery/Dockerfile
+    depends_on:
+      - redis
+    environment:
+      - CELERY_BROKER_URL=redis://redis:6379/0
+    command: celery -A backend.celery worker --loglevel=info
+    volumes:
+      - ./orcatech_backend:/app
+    networks: [shared-network]
+
+  celery-beat:
+    build:
+      context: .
+      dockerfile: ./celery-beat/Dockerfile
+    depends_on:
+      - redis
+    environment:
+      - CELERY_BROKER_URL=redis://redis:6379/0
+    command: celery -A backend.celery beat --loglevel=info
+    volumes:
+      - ./orcatech_backend:/app
+    networks: [shared-network]
+
+  # -------------------- OAUTH2-PROXY --------------------
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:latest
+    container_name: oauth2_proxy
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    ports:
+      - "4180:4180"
+    env_file:
+      - ./.env.oauth2-proxy
+    networks: [ shared-network, orcatech-network ]
+
+
+
+  # -------------------- BACKEND DATABASE --------------------
+  db:
+    image: postgres:15
+    container_name: orcatech_db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: orcatechdatabase
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    volumes:
+      - orcatech_data:/var/lib/postgresql/data
+    networks: [orcatech-network]
+
+  # -------------------- BACKEND (Django) --------------------
+  backend:
+    build:
+      context: ./orcatech_backend
+      dockerfile: Dockerfile
+    container_name: orcatech_backend
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./orcatech_backend:/app
+      - ./static:/app/static/
+    env_file:
+      - ./orcatech_backend/.env
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [orcatech-network, shared-network]
+    command: >
+      bash -c "
+        python manage.py migrate --noinput &&
+        python manage.py collectstatic --noinput &&
+        python manage.py runserver 0.0.0.0:8001
+      "
+
+  # -------------------- FRONTEND (Angular) --------------------
+  angular-orcatech:
+    build:
+      context: ./orcatech-frontend
+      dockerfile: Dockerfile
+    container_name: orcatech_frontend
+    working_dir: /app
+    ports:
+      - "4200:4200"
+      - "4201:4201"
+      - "9229:9229"
+    volumes:
+      - ./orcatech-frontend:/app
+      - /app/node_modules
+    environment:
+      - NODE_ENV=development
+      - CHOKIDAR_USEPOLLING=true
+    networks: [app-network, shared-network]
+
+# -------------------- VOLUMES --------------------
+volumes:
+  orcatech_data:
+  keycloak_data:
+
+# -------------------- NETWORKS --------------------
+networks:
+  app-network:
+    driver: bridge
+  shared-network:
+    driver: bridge
+  orcatech-network:
+    driver: bridge

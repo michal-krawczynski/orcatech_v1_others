@@ -1,0 +1,60 @@
+# --- Python / Django ---
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg-info/
+*.egg
+*.log
+*.pot
+*.pyc
+db.sqlite3
+.env
+.env.*
+/media
+/static
+/staticfiles
+
+# --- Django specific ---
+/orcatech_backend/static/
+/orcatech_backend/media/
+/orcatech_backend/*.sqlite3
+
+# --- Virtualenv ---
+.venv/
+venv/
+ENV/
+env.bak/
+env/
+
+# --- Node / Angular ---
+/orcatech-frontend/node_modules/
+/orcatech-frontend/dist/
+/orcatech-frontend/.angular/cache/
+/orcatech-frontend/.angular/
+
+# --- Docker ---
+/postgres_data/
+/keycloak_data/
+/orcatech_data/
+*.pid
+*.seed
+*.pid.lock
+.docker/
+docker-compose.override.yml
+
+# --- Celery ---
+celerybeat-schedule
+celerybeat.pid
+
+# --- IDE / Editors ---
+.idea/
+.vscode/
+*.swp
+*.swo
+*.bak
+
+# --- OS ---
+.DS_Store
+Thumbs.db
